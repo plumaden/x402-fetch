@@ -38,7 +38,7 @@
   },
   "license": "MIT",
   "dependencies": {
-    "algosdk": "^3.8.0"
+    "algosdk": "^3.9.0"
   },
   "publishConfig": {
     "access": "public",
