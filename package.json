@@ -1,0 +1,47 @@
+{
+  "name": "@plumaden/x402-fetch",
+  "version": "0.1.0",
+  "description": "fetch wrapper that pays Plumaden x402 (Algorand) paywalls, including the required resource-binding note",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "fixture": "node test/write-fixture.js && node test/write-nonascii-fixture.js"
+  },
+  "keywords": [
+    "x402",
+    "algorand",
+    "payments",
+    "agents",
+    "plumaden"
+  ],
+  "homepage": "https://github.com/plumaden/x402-fetch#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/plumaden/x402-fetch.git"
+  },
+  "bugs": {
+    "url": "https://github.com/plumaden/x402-fetch/issues"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "algosdk": "^3.8.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
