@@ -1,7 +1,11 @@
 # @plumaden/x402-fetch
 
-A `fetch` wrapper that pays [Plumaden](https://plumaden.io) premium content over
+A `fetch` wrapper that pays [Plumaden](https://qa.plumaden.io) premium content over
 x402 v2 on Algorand.
+
+Plumaden is in a public testnet preview at [qa.plumaden.io](https://qa.plumaden.io).
+Payments there use Algorand testnet funds, which have no value, so it is the place
+to try this package.
 
 ## Why not a stock x402 client?
 
@@ -33,19 +37,23 @@ import { wrapFetchWithPlumadenPayment } from "@plumaden/x402-fetch";
 
 const fetchWithPayment = wrapFetchWithPlumadenPayment({
   account: algosdk.mnemonicToSecretKey(process.env.ALGORAND_MNEMONIC),
-  algod: new algosdk.Algodv2("", "https://mainnet-api.algonode.cloud", ""),
+  algod: new algosdk.Algodv2("", "https://testnet-api.algonode.cloud", ""),
   // Required per-payment caps in base units, keyed by asset id ("0" = ALGO).
   // An asset with no cap is never paid.
-  maxAmount: { "0": 5_000_000n, "31566704": 2_000_000n }, // 5 ALGO, 2 USDC
-  preferAssets: ["31566704"],
+  maxAmount: { "0": 5_000_000n }, // 5 ALGO
   trustedPayTo: ["<Plumaden payTo address>"], // optional allowlist
 });
 
-const response = await fetchWithPayment("https://plumaden.io/api/v1/posts/some-post/");
+const response = await fetchWithPayment("https://qa.plumaden.io/api/v1/posts/some-post/");
 const post = await response.json();
 response.paymentResponse; // spec SettlementResponse {success, transaction, network, payer}
 response.plumadenReceipt?.accessToken; // send as X-Payment-Receipt to re-open the post later
 ```
+
+On mainnet, point `algod` at a mainnet node and the URL at the live site. To pay
+in USDC as well, cap it and prefer it:
+`maxAmount: { "0": 5_000_000n, "31566704": 2_000_000n }` (5 ALGO, 2 USDC) with
+`preferAssets: ["31566704"]`.
 
 ## Guarantees
 
