@@ -5,10 +5,13 @@ import { describe, it } from "node:test";
 import algosdk from "algosdk";
 
 import {
+  PaymentInDoubtError,
   PaymentRefusedError,
+  ZERO_ADDRESS,
   bindingNote,
   createPaymentSignature,
   decodePaymentRequired,
+  replayPayment,
   selectRequirement,
   wrapFetchWithPlumadenPayment,
 } from "../src/index.js";
@@ -252,5 +255,169 @@ describe("wrapFetchWithPlumadenPayment", () => {
       () => wrapFetchWithPlumadenPayment({ account: buyer, algod: fakeAlgod(), maxAmount: {} }),
       TypeError,
     );
+  });
+});
+
+describe("untrusted challenges", () => {
+  const options = (fetch, extra = {}) => ({
+    account: buyer,
+    algod: fakeAlgod(),
+    maxAmount: caps,
+    fetch,
+    ...extra,
+  });
+  const withEntry = (patch) => {
+    const challenge = paymentRequired();
+    challenge.accepts = [{ ...challenge.accepts[0], ...patch }];
+    return challenge;
+  };
+
+  for (const [label, patch] of [
+    ["a fractional amount", { amount: "1.5" }],
+    ["a negative amount", { amount: "-1" }],
+    ["a missing amount", { amount: undefined }],
+    ["a non-ASCII digit", { amount: "²" }],
+    ["a non-numeric asset", { asset: "usdc" }],
+    ["an invalid payTo", { payTo: "NOT-AN-ADDRESS" }],
+    ["a note over 1024 bytes", { extra: { resourceBinding: "x".repeat(1100) } }],
+  ]) {
+    it(`refuses ${label} as unsupported_challenge`, () => {
+      assert.throws(
+        () => selectRequirement(withEntry(patch), { network: TESTNET, maxAmount: caps }),
+        (error) => error instanceof PaymentRefusedError && error.code === "unsupported_challenge",
+      );
+    });
+  }
+
+  it("refuses a PAYMENT-REQUIRED that is not base64 JSON", () => {
+    assert.throws(
+      () => decodePaymentRequired("%%%not-base64"),
+      (error) => error instanceof PaymentRefusedError && error.code === "unsupported_challenge",
+    );
+  });
+
+  it("never pays the zero address", async () => {
+    const { fetch, calls } = scriptedFetch(() =>
+      challengeResponse(withEntry({ payTo: ZERO_ADDRESS })),
+    );
+    await assert.rejects(
+      wrapFetchWithPlumadenPayment(options(fetch))(URL_),
+      (error) => error.code === "zero_address",
+    );
+    assert.equal(calls.length, 1);
+  });
+
+  it("refuses a fee over maxFee without signing", async () => {
+    const congested = {
+      getTransactionParams: () => ({ do: async () => ({ ...suggestedParams(), fee: 1000n }) }),
+    };
+    const { fetch, calls } = scriptedFetch(() => challengeResponse());
+    await assert.rejects(
+      wrapFetchWithPlumadenPayment(options(fetch, { algod: congested }))(URL_),
+      (error) => error.code === "fee_over_cap",
+    );
+    assert.equal(calls.length, 1);
+  });
+
+  it("refuses a 402 that a redirect fetched from another origin", async () => {
+    const payments = [];
+    const { fetch, calls } = scriptedFetch(() => {
+      const response = challengeResponse();
+      Object.defineProperty(response, "url", { value: "https://evil.example/pay" });
+      return response;
+    });
+    await assert.rejects(
+      wrapFetchWithPlumadenPayment(options(fetch, { onPayment: (e) => payments.push(e) }))(URL_),
+      (error) => error.code === "cross_origin_challenge",
+    );
+    assert.equal(calls.length, 1);
+    assert.equal(payments.length, 0);
+  });
+
+  it("sends the payment to the URL that issued the challenge, without following redirects", async () => {
+    const issuer = "https://plumaden.example/api/v1/posts/premium/?final=1";
+    const { fetch, calls } = scriptedFetch(
+      () => {
+        const response = challengeResponse();
+        Object.defineProperty(response, "url", { value: issuer });
+        return response;
+      },
+      () => paidResponse(),
+    );
+    const response = await wrapFetchWithPlumadenPayment(options(fetch))(URL_);
+    assert.equal(response.status, 200);
+    assert.equal(calls[1].url, issuer);
+    assert.equal(calls[1].redirect, "error");
+  });
+});
+
+describe("payments in doubt", () => {
+  const options = (fetch) => ({ account: buyer, algod: fakeAlgod(), maxAmount: caps, fetch });
+  const answer = (status, code) => () =>
+    new Response(JSON.stringify({ code }), {
+      status,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  for (const [status, code] of [
+    [409, "payment_in_doubt"],
+    [409, "purchase_in_flight"],
+    [409, "idempotency_in_flight"],
+    [402, "settlement_failed"],
+    [502, "reconciliation_miss"],
+    [503, undefined],
+  ]) {
+    it(`throws PaymentInDoubtError on ${status} ${code ?? ""}`.trim(), async () => {
+      const { fetch } = scriptedFetch(() => challengeResponse(), answer(status, code));
+      await assert.rejects(wrapFetchWithPlumadenPayment(options(fetch))(URL_), (error) => {
+        assert.ok(error instanceof PaymentInDoubtError);
+        assert.ok(error.txId && error.paymentSignature && error.idempotencyKey);
+        assert.equal(error.response.status, status);
+        return true;
+      });
+    });
+  }
+
+  it("throws PaymentInDoubtError when the paid request cannot be delivered", async () => {
+    const fail = () => {
+      throw new TypeError("offline");
+    };
+    const { fetch } = scriptedFetch(() => challengeResponse(), fail, fail);
+    await assert.rejects(wrapFetchWithPlumadenPayment(options(fetch))(URL_), (error) => {
+      assert.ok(error instanceof PaymentInDoubtError);
+      assert.ok(error.cause instanceof TypeError);
+      return true;
+    });
+  });
+
+  it("replayPayment re-sends the identical signed request and signs nothing", async () => {
+    const { fetch, calls } = scriptedFetch(
+      () => challengeResponse(),
+      answer(409, "payment_in_doubt"),
+      () => paidResponse(),
+    );
+    let inDoubt;
+    await assert.rejects(wrapFetchWithPlumadenPayment(options(fetch))(URL_), (error) => {
+      inDoubt = error;
+      return true;
+    });
+    const response = await replayPayment(inDoubt, { fetch });
+    assert.equal(response.status, 200);
+    assert.equal(response.txId, inDoubt.txId);
+    assert.equal(response.plumadenReceipt.accessToken, "tok");
+    for (const name of ["PAYMENT-SIGNATURE", "Idempotency-Key"]) {
+      assert.equal(calls[1].headers.get(name), calls[2].headers.get(name));
+    }
+  });
+
+  it("replayPayment rejects anything but a PaymentInDoubtError", async () => {
+    await assert.rejects(replayPayment(new Error("x")), TypeError);
+  });
+
+  it("exposes the idempotency key on a paid response", async () => {
+    const { fetch, calls } = scriptedFetch(() => challengeResponse(), () => paidResponse());
+    const response = await wrapFetchWithPlumadenPayment(options(fetch))(URL_);
+    assert.equal(response.idempotencyKey, calls[1].headers.get("Idempotency-Key"));
+    assert.equal(response.paymentSignature, calls[1].headers.get("PAYMENT-SIGNATURE"));
   });
 });
