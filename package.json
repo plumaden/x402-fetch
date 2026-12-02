@@ -19,7 +19,8 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "fixture": "node test/write-fixture.js && node test/write-nonascii-fixture.js"
+    "fixture": "node test/write-fixture.js && node test/write-nonascii-fixture.js",
+    "typecheck": "tsc -p tsconfig.json"
   },
   "keywords": [
     "x402",
@@ -43,5 +44,8 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
   }
 }

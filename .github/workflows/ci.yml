@@ -27,8 +27,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm test
+      - run: npm run typecheck
 
   audit:
     runs-on: ubuntu-latest
@@ -38,6 +39,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22"
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # Fails on high and critical advisories against the locked dependencies.
       - run: npm audit --audit-level=high
