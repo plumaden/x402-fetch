@@ -1,6 +1,6 @@
 {
   "name": "@plumaden/x402-fetch",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "fetch wrapper that pays Plumaden x402 (Algorand) paywalls, including the required resource-binding note",
   "type": "module",
   "main": "./src/index.js",
