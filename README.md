@@ -59,13 +59,38 @@ in USDC as well, cap it and prefer it:
 
 - **At most one signature per call.** If the paid request fails on the network,
   the identical signed request (same `Idempotency-Key`) is re-sent once; the
-  server settles it at most once. If that also fails, the thrown error carries
-  `txId`. Check it before paying again.
-- **Caps are enforced before signing.** Options over their cap, on another
-  network than your algod, or to an untrusted `payTo` throw
+  server settles it at most once.
+- **A payment in doubt is never re-signed.** When the outcome is unknown (the
+  network failed twice, the server answered 5xx, or it answered
+  `payment_in_doubt`, `purchase_in_flight`, `idempotency_in_flight`,
+  `settlement_failed` or `reconciliation_miss`), the call throws
+  `PaymentInDoubtError` carrying `txId`, `paymentSignature` and
+  `idempotencyKey`. Recover with `replayPayment(error)`, which re-sends exactly
+  that signed request; never pay again for the same post.
+- **Checks run before signing.** Options over their cap, on another network
+  than your algod, to an untrusted `payTo` or the zero address, with a fee over
+  `maxFee` (default 10,000 microALGO), or that are malformed throw
   `PaymentRefusedError` without signing anything.
+- **Pays only the site you asked.** A 402 reached through a redirect to another
+  origin is refused (`cross_origin_challenge`), and the signed request is sent
+  to the URL that issued the challenge with `redirect: "error"`, so a redirect
+  can never carry the payment elsewhere.
 - **Pays its own fee.** The transaction is a single transaction; no fee-payer
   group is used.
+
+```js
+import { PaymentInDoubtError, replayPayment } from "@plumaden/x402-fetch";
+
+try {
+  response = await fetchWithPayment(url, { signal: AbortSignal.timeout(30_000) });
+} catch (error) {
+  if (!(error instanceof PaymentInDoubtError)) throw error;
+  // Keep error.txId, error.paymentSignature and error.idempotencyKey; then:
+  response = await replayPayment(error);
+}
+```
+
+There is no built-in timeout: pass `signal` (as above) to bound a call.
 
 Lower-level helpers (`decodePaymentRequired`, `selectRequirement`,
 `bindingNote`, `createPaymentSignature`) are exported for agents that manage
@@ -75,8 +100,9 @@ their own HTTP.
 
 ```bash
 npm ci
-npm test          # node:test
-npm run fixture   # rewrite test/fixtures/signed-payment.json after a signing change
+npm test           # node:test
+npm run typecheck  # tsc over src/index.d.ts and test/types/usage.ts
+npm run fixture    # rewrite both files in test/fixtures/ after a signing change
 ```
 
 The two files in `test/fixtures/` are payments signed by this package with a
