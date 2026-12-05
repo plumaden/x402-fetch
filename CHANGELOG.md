@@ -3,7 +3,7 @@
 All notable changes to `@plumaden/x402-fetch`. The release workflow refuses to
 publish a version with no entry here.
 
-## 0.2.0 — 2026-12-03
+## 0.2.0 — unreleased
 
 Payment-safety fixes. Signing is unchanged: the committed fixtures still match.
 
