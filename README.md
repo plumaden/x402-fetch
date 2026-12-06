@@ -81,6 +81,7 @@ in USDC as well, cap it and prefer it:
 ```js
 import { PaymentInDoubtError, replayPayment } from "@plumaden/x402-fetch";
 
+let response;
 try {
   response = await fetchWithPayment(url, { signal: AbortSignal.timeout(30_000) });
 } catch (error) {
