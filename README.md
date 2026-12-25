@@ -9,19 +9,26 @@ to try this package.
 
 ## Why not a stock x402 client?
 
-Plumaden speaks standard x402 v2: every 402 carries a `PAYMENT-REQUIRED` header,
-and it accepts `PAYMENT-SIGNATURE` payments on the `exact` scheme. It also
-requires the transaction **note** to name the post being bought:
+You can use one on Plumaden servers from the end of 2026 on. They also take
+payments from the official client, `@x402/fetch` with `@x402/avm` 2.29 or later.
+Older servers don't. This package pays both, and adds:
 
-```
-x402-payment-v2:<accepts[i].extra.resourceBinding>
-```
+- **A payment you can send again.** Each one carries an `Idempotency-Key`, so if
+  the answer gets lost, `replayPayment` sends the same payment and still gets the
+  post. A stock client sends no key: a signed-out buyer who loses the answer has
+  to ask support.
+- **A payment tied to one post.** The transaction **note** names the post being
+  bought, so the payment can't be claimed against another:
 
-That note ties a payment to one post, so it can't be claimed against another.
-The x402 Algorand scheme has no field for a server-specified note, so stock
-clients don't write it (at most a generic marker) and Plumaden refuses the
-payment with `missing_resource_binding` or `invalid_resource_binding`. Nothing is charged in that case. This package pays
-exactly like a stock client, but writes the note.
+  ```
+  x402-payment-v2:<accepts[i].extra.resourceBinding>
+  ```
+
+  The x402 Algorand scheme has no field for a server-specified note, so stock
+  clients write a generic one. Plumaden takes those payments only when they reach
+  it before the chain does.
+- **ALGO as well as USDC, within limits you set.** The official client can't pay
+  in ALGO, and refuses a price above 1 USDC unless you raise its limit.
 
 ## Usage
 

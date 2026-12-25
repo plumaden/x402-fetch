@@ -87,8 +87,10 @@ export class PaymentInDoubtError extends Error {
 
 export function decodePaymentRequired(headerValue: string): PaymentRequired;
 export function decodePaymentResponse(headerValue: string): SettlementResponse;
+/** `algorand:` and the first 32 characters of the genesis hash, as CAIP-2 has it. */
 export function networkForGenesisHash(genesisHash: Uint8Array | string): string;
 export function bindingNote(requirement: PaymentRequirement): Uint8Array | null;
+/** `network` may be the CAIP-2 id or, as older servers write it, the whole genesis hash. */
 export function selectRequirement(
   paymentRequired: PaymentRequired,
   options: { network: string; maxAmount: AmountCaps; preferAssets?: string[] },

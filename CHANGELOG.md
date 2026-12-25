@@ -3,6 +3,20 @@
 All notable changes to `@plumaden/x402-fetch`. The release workflow refuses to
 publish a version with no entry here.
 
+## 0.3.0 — 2026-12-25
+
+**Needed for Plumaden servers from the end of 2026 on.**
+
+- Pays servers that write Algorand's network id the way CAIP-2 and the official
+  x402 packages do: `algorand:` and the first 32 characters of the genesis hash.
+  0.2.0 only knows the whole hash, so it refuses to pay them (`network_mismatch`).
+  Servers that still write the whole hash are paid as before.
+- `networkForGenesisHash` returns the short form. `selectRequirement` takes
+  either form as `network`.
+- The README says when the official x402 client will do instead.
+
+Signing is unchanged: the committed fixtures still match.
+
 ## 0.2.0 — 2026-12-05
 
 Payment-safety fixes. Signing is unchanged: the committed fixtures still match.

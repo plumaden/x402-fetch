@@ -1,7 +1,10 @@
 import algosdk from "algosdk";
 
 export const TESTNET_GENESIS = "SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI=";
+// The whole hash, as servers wrote it until the end of 2026, and the id CAIP-2 allows.
 export const TESTNET = `algorand:${TESTNET_GENESIS}`;
+export const TESTNET_CAIP2 = "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe";
+export const MAINNET_CAIP2 = "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k";
 export const USDC_TESTNET = "10458941";
 export const BINDING = "0123456789abcdef0123456789abcdef";
 
