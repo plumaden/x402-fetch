@@ -11,13 +11,17 @@ import {
   bindingNote,
   createPaymentSignature,
   decodePaymentRequired,
+  networkForGenesisHash,
   replayPayment,
   selectRequirement,
   wrapFetchWithPlumadenPayment,
 } from "../src/index.js";
 import {
   BINDING,
+  MAINNET_CAIP2,
   TESTNET,
+  TESTNET_CAIP2,
+  TESTNET_GENESIS,
   USDC_TESTNET,
   buyer,
   fakeAlgod,
@@ -117,6 +121,46 @@ describe("selectRequirement", () => {
       (error) => error.code === "network_mismatch",
     );
   });
+});
+
+describe("network ids", () => {
+  const offeredOn = (network) => {
+    const challenge = paymentRequired();
+    challenge.accepts = challenge.accepts.map((entry) => ({ ...entry, network }));
+    return challenge;
+  };
+  const pay = async (challenge) => {
+    const { fetch, calls } = scriptedFetch(() => challengeResponse(challenge), () => paidResponse());
+    const options = { account: buyer, algod: fakeAlgod(), maxAmount: caps, fetch };
+    await wrapFetchWithPlumadenPayment(options)(URL_);
+    return decodeSignedTxn(calls[1].headers.get("PAYMENT-SIGNATURE")).body;
+  };
+
+  it("are the first 32 characters of the genesis hash", () => {
+    assert.equal(networkForGenesisHash(TESTNET_GENESIS), TESTNET_CAIP2);
+    assert.equal(networkForGenesisHash(algosdk.base64ToBytes(TESTNET_GENESIS)), TESTNET_CAIP2);
+  });
+
+  for (const network of [TESTNET_CAIP2, TESTNET]) {
+    it(`pays a server that writes ${network}, and answers in the same form`, async () => {
+      const body = await pay(offeredOn(network));
+      assert.equal(body.network, network);
+      assert.equal(body.accepted.network, network);
+    });
+
+    it(`selects either form when asked for ${network}`, () => {
+      for (const offered of [TESTNET_CAIP2, TESTNET]) {
+        const chosen = selectRequirement(offeredOn(offered), { network, maxAmount: caps });
+        assert.equal(chosen.network, offered);
+      }
+    });
+  }
+
+  for (const network of [MAINNET_CAIP2, "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCD", "algorand:"]) {
+    it(`never pays ${network} from a testnet wallet`, async () => {
+      await assert.rejects(pay(offeredOn(network)), (error) => error.code === "network_mismatch");
+    });
+  }
 });
 
 describe("decodePaymentRequired", () => {

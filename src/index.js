@@ -1,12 +1,11 @@
 // x402 v2 payments for Plumaden from JavaScript agents.
 //
 // Standard x402 clients sign an Algorand payment of the right amount to the
-// right address, but don't write Plumaden's binding into the note. Plumaden requires
-// the note to name the resource being bought ("resource binding"), so a stock
-// client's payment is refused with `missing_resource_binding`. This module is a
-// drop-in fetch wrapper that pays exactly like a stock v2 client and writes
-// that note. It has no Plumaden-specific network calls: everything it needs
-// comes from the 402's PAYMENT-REQUIRED header.
+// right address, but don't write Plumaden's binding into the note. This module is
+// a drop-in fetch wrapper that pays exactly like a stock v2 client and writes a
+// note that names the resource being bought ("resource binding"), so the payment
+// can buy nothing else. It has no Plumaden-specific network calls: everything it
+// needs comes from the 402's PAYMENT-REQUIRED header.
 
 import algosdk from "algosdk";
 
@@ -41,6 +40,11 @@ export const IN_DOUBT_CODES = Object.freeze([
 ]);
 
 const DIGITS = /^[0-9]+$/;
+
+// Algorand's network id is its genesis hash, cut to the 32 characters CAIP-2 allows.
+// Servers wrote the whole hash until the official x402 packages refused that.
+const NETWORK_ID_HASH_LENGTH = 32;
+const ALGORAND_NETWORK_ID = /^(algorand:[A-Za-z0-9+/]{32})(?:[A-Za-z0-9+/]{11}=)?$/;
 
 /** Raised instead of paying whenever a payment would break the caller's limits. */
 export class PaymentRefusedError extends Error {
@@ -102,7 +106,13 @@ export function decodePaymentResponse(headerValue) {
 /** CAIP-2 network id for an algod genesis hash. */
 export function networkForGenesisHash(genesisHash) {
   const hash = typeof genesisHash === "string" ? genesisHash : algosdk.bytesToBase64(genesisHash);
-  return `algorand:${hash}`;
+  return `algorand:${hash.slice(0, NETWORK_ID_HASH_LENGTH)}`;
+}
+
+/** Whether two network ids mean the same network, cut or whole. */
+function sameNetwork(a, b) {
+  const cut = (id) => ALGORAND_NETWORK_ID.exec(id)?.[1] ?? id;
+  return cut(a) === cut(b);
 }
 
 /**
@@ -131,7 +141,9 @@ export function selectRequirement(paymentRequired, { network, maxAmount, preferA
       "PAYMENT-REQUIRED offers no well-formed payment option",
     );
   }
-  const offered = entries.filter((entry) => entry.scheme === "exact" && entry.network === network);
+  const offered = entries.filter(
+    (entry) => entry.scheme === "exact" && sameNetwork(entry.network, network),
+  );
   if (offered.length === 0) {
     throw new PaymentRefusedError(
       "network_mismatch",
